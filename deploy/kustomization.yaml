@@ -11,4 +11,4 @@ labels:
 images:
   - name: app-image
     newName: ghcr.io/notdom1n1c/ember
-    newTag: sha-c7ed307
+    newTag: sha-15ff901
