@@ -8,8 +8,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/base.css">
-<link rel="stylesheet" href="css/editor.css?v=3">
+<link rel="stylesheet" href="css/base.css?v=2">
+<link rel="stylesheet" href="css/editor.css?v=5">
 </head>
 <body class="editor-body">
 
@@ -84,6 +84,15 @@
     <button class="tool-btn" data-tool="eraser" title="Eraser (E)">
       <svg viewBox="0 0 24 24"><path d="M7 21l-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21H7z"/><path d="M22 21H7"/><path d="M5 11l8 8"/></svg>
     </button>
+    <button class="tool-btn" data-tool="cutout" title="Cut out the subject (K)">
+      <svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.900M14.500 14.500L20 20M8.100 8.100L12 12"/></svg>
+    </button>
+    <button class="tool-btn" data-tool="heal" title="Heal: paint something away (H)">
+      <svg viewBox="0 0 24 24"><rect x="1.500" y="8" width="21" height="8" rx="4" transform="rotate(-45 12 12)"/><path d="M12 10.200v3.600M10.200 12h3.600"/></svg>
+    </button>
+    <button class="tool-btn" data-tool="light" title="Lamps: relight the photo (L)">
+      <svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M8.500 14.500a6 6 0 1 1 7 0c-.6.500-.8 1-.8 1.700H9.300c0-.7-.2-1.200-.8-1.700z"/></svg>
+    </button>
     <button class="tool-btn" data-tool="shape" title="Shape (U)">
       <svg viewBox="0 0 24 24"><rect x="3" y="3" width="11" height="11" rx="1"/><circle cx="16.5" cy="16.5" r="5"/></svg>
     </button>
@@ -107,9 +116,9 @@
 
     <div id="welcome">
       <div class="welcome-card">
-        <div class="welcome-logo"><span class="logo-mark big"></span></div>
-        <h2>Start editing</h2>
-        <p>Open an image, paste from your clipboard, or drop a file anywhere on this window. Nothing you open ever leaves your browser.</p>
+        <canvas id="bench" width="1120" height="560" aria-label="Move the lamp over the metal"></canvas>
+        <h2>Put a photo on the bench</h2>
+        <p>Open, paste or drop a picture anywhere. Cut out the subject, paint things away, hang lamps in it. Nothing you open leaves your browser.</p>
         <div class="welcome-actions">
           <button id="btn-welcome-open" class="btn-accent">Open image</button>
           <button id="btn-welcome-new" class="btn-ghost">New blank canvas</button>
@@ -118,7 +127,8 @@
       </div>
     </div>
 
-    <div id="compare-badge" hidden>ORIGINAL · release \ to see your edit</div>
+    <div id="compare-badge" hidden>Original. Release \ to see your edit</div>
+    <div id="busy" hidden><i></i><span id="busy-text">Working</span></div>
 
     <div id="drop-overlay" hidden>
       <div class="drop-box">Drop to open</div>
@@ -164,6 +174,8 @@
 
       <div id="layers-list"></div>
 
+      <div class="mask-row"><button class="ratio-btn" id="mask-add">Add mask</button><button class="ratio-btn" id="mask-toggle" disabled>Mask off</button><button class="ratio-btn" id="mask-invert" disabled>Invert</button><button class="ratio-btn" id="mask-remove" disabled>Remove</button></div>
+
       <div class="layer-actions">
         <button class="icon-btn" id="layer-add" title="New layer">
           <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
@@ -200,6 +212,9 @@
         <button class="look-btn" data-look="silver"><i style="--a:#111;--b:#eee"></i>Silver</button>
         <button class="look-btn" data-look="cross"><i style="--a:#123a4a;--b:#e8ff9a"></i>Cross</button>
         <button class="look-btn" data-look="fade"><i style="--a:#4a4650;--b:#e6ddd2"></i>Fade</button>
+        <button class="look-btn" data-look="golden"><i style="--a:#8a4a12;--b:#ffd98a"></i>Golden</button>
+        <button class="look-btn" data-look="frost"><i style="--a:#1c3a5c;--b:#dcefff"></i>Frost</button>
+        <button class="look-btn" data-look="film"><i style="--a:#3a3f36;--b:#e9e0c8"></i>Film</button>
         <button class="look-btn" data-look="vivid"><i style="--a:#ff2d55;--b:#2dd4ff"></i>Vivid</button>
         <button class="look-btn" data-look="noir"><i style="--a:#000;--b:#9a9a9a"></i>Noir</button>
         <button class="look-btn" data-look="retro"><i style="--a:#4a2e14;--b:#f3d9a6"></i>Retro</button>
@@ -208,11 +223,15 @@
 
       <div class="slider-row"><label>Brightness</label><input type="range" id="adj-brightness" min="-100" max="100" value="0"><span class="val" id="adj-brightness-val">0</span></div>
       <div class="slider-row"><label>Contrast</label><input type="range" id="adj-contrast" min="-100" max="100" value="0"><span class="val" id="adj-contrast-val">0</span></div>
+      <div class="slider-row"><label for="adj-shadows">Shadows</label><input type="range" id="adj-shadows" min="-100" max="100" value="0"><span class="val" id="adj-shadows-val">0</span></div>
+      <div class="slider-row"><label for="adj-highlights">Highlights</label><input type="range" id="adj-highlights" min="-100" max="100" value="0"><span class="val" id="adj-highlights-val">0</span></div>
+      <div class="slider-row"><label for="adj-temperature">Warmth</label><input type="range" id="adj-temperature" min="-100" max="100" value="0"><span class="val" id="adj-temperature-val">0</span></div>
       <div class="slider-row"><label>Saturation</label><input type="range" id="adj-saturation" min="-100" max="100" value="0"><span class="val" id="adj-saturation-val">0</span></div>
       <div class="slider-row"><label>Hue</label><input type="range" id="adj-hue" min="-180" max="180" value="0"><span class="val" id="adj-hue-val">0</span></div>
       <div class="slider-row"><label>Blur</label><input type="range" id="adj-blur" min="0" max="30" value="0"><span class="val" id="adj-blur-val">0</span></div>
       <div class="slider-row"><label>Sharpen</label><input type="range" id="adj-sharpen" min="0" max="100" value="0"><span class="val" id="adj-sharpen-val">0</span></div>
       <div class="slider-row"><label>Vignette</label><input type="range" id="adj-vignette" min="0" max="100" value="0"><span class="val" id="adj-vignette-val">0</span></div>
+      <div class="slider-row"><label for="adj-grain">Grain</label><input type="range" id="adj-grain" min="0" max="100" value="0"><span class="val" id="adj-grain-val">0</span></div>
 
       <div class="check-row"><label><input type="checkbox" id="adj-grayscale"> Grayscale</label></div>
       <div class="check-row"><label><input type="checkbox" id="adj-sepia"> Sepia</label></div>
@@ -267,6 +286,41 @@
         <h4>Eraser</h4>
         <div class="slider-row"><label>Size</label><input type="range" id="eraser-size" min="1" max="250" value="32"><span class="val" id="eraser-size-val">32</span></div>
         <div class="slider-row"><label>Strength</label><input type="range" id="eraser-opacity" min="1" max="100" value="100"><span class="val" id="eraser-opacity-val">100</span></div>
+      </div>
+
+      <div class="props-group" id="props-cutout" hidden>
+        <h4>Cut out</h4>
+        <button class="btn-accent small wide" id="btn-cutout">Cut out the subject</button>
+        <p class="panel-note gap-top">Not quite right? Paint over what should stay or go, a rough line is enough. Hold Alt for the other one.</p>
+        <div class="ratio-grid" id="cut-mode"><button class="ratio-btn active" data-cut="keep"><i class="ink keep"></i>Keep</button><button class="ratio-btn" data-cut="drop"><i class="ink drop"></i>Remove</button><button class="ratio-btn" id="cut-clear">Clear lines</button></div>
+        <div class="slider-row"><label for="cut-size">Line size</label><input type="range" id="cut-size" min="4" max="200" value="36"><span class="val" id="cut-size-val">36</span></div>
+        <div class="slider-row"><label for="cut-soft">Soft edge</label><input type="range" id="cut-soft" min="30" max="300" value="100"><span class="val" id="cut-soft-val">100</span></div>
+        <div class="check-row"><label><input type="checkbox" id="cut-holes" checked> Fill holes inside the subject</label></div>
+        <p class="panel-note">Hair and fur keep their soft edge. The photo itself is not changed, the cutout is a mask you can paint on.</p>
+      </div>
+
+      <div class="props-group" id="props-heal" hidden>
+        <h4>Heal</h4>
+        <div class="slider-row"><label for="heal-size">Size</label><input type="range" id="heal-size" min="4" max="300" value="40"><span class="val" id="heal-size-val">40</span></div>
+        <p class="panel-note">Paint over a spot, a cable or a person in the background. Ember fills it with matching pieces from around it. For big things, go in two or three strokes.</p>
+      </div>
+
+      <div class="props-group" id="props-light" hidden>
+        <h4>Lamps</h4>
+        <div class="ratio-grid" id="lamp-sets"><button class="ratio-btn" data-set="candle">Candle</button><button class="ratio-btn" data-set="window">Window</button><button class="ratio-btn" data-set="sunset">Sunset</button><button class="ratio-btn" data-set="stage">Stage</button><button class="ratio-btn" data-set="moon">Moon</button></div>
+        <p class="panel-note">Click the photo to hang a lamp, drag it around. Up to four.</p>
+        <div id="lamp-one" hidden>
+          <div class="panel-row"><b class="lamp-name" id="lamp-name">Lamp 1</b><input type="color" id="lamp-c" value="#ffb46b"><button class="btn-ghost small" id="lamp-del">Remove</button></div>
+          <div class="slider-row"><label for="lamp-p">Power</label><input type="range" id="lamp-p" min="0" max="300" value="100"><span class="val" id="lamp-p-val">100</span></div>
+          <div class="slider-row"><label for="lamp-z">Height</label><input type="range" id="lamp-z" min="8" max="120" value="36"><span class="val" id="lamp-z-val">36</span></div>
+        </div>
+        <div id="lamp-room" hidden>
+          <div class="slider-row"><label for="light-room">Room light</label><input type="range" id="light-room" min="0" max="100" value="24"><span class="val" id="light-room-val">24</span></div>
+          <div class="slider-row"><label for="light-relief">Relief</label><input type="range" id="light-relief" min="0" max="200" value="100"><span class="val" id="light-relief-val">100</span></div>
+          <div class="slider-row"><label for="light-shadow">Shadows</label><input type="range" id="light-shadow" min="0" max="100" value="70"><span class="val" id="light-shadow-val">70</span></div>
+          <button class="btn-ghost small" id="light-off">All lamps off</button>
+        </div>
+        <p class="panel-note gap-top">Ember guesses the depth from the photo. It works best with one clear subject, and better still after a cutout.</p>
       </div>
 
       <div class="props-group" id="props-shape" hidden>
@@ -422,12 +476,14 @@
 <input type="file" id="file-input" accept="image/png,image/jpeg,image/webp,application/json,.ember" multiple hidden>
 <div id="toasts"></div>
 
-<script src="js/core.js?v=2"></script>
-<script src="js/filters.js?v=2"></script>
-<script src="js/tools.js?v=2"></script>
-<script src="js/panels.js?v=2"></script>
-<script src="js/io.js?v=2"></script>
-<script src="js/image.js?v=2"></script>
-<script src="js/main.js?v=2"></script>
+<script src="js/core.js?v=3"></script>
+<script src="js/filters.js?v=3"></script>
+<script src="js/gpu.js?v=3"></script>
+<script src="js/retouch.js?v=3"></script>
+<script src="js/tools.js?v=3"></script>
+<script src="js/panels.js?v=3"></script>
+<script src="js/io.js?v=3"></script>
+<script src="js/image.js?v=3"></script>
+<script src="js/main.js?v=3"></script>
 </body>
 </html>

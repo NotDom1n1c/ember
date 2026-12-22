@@ -21,6 +21,7 @@ function snapshotLayerState(l) {
     filters: JSON.parse(JSON.stringify(l.filters)),
     opacity: l.opacity, blendMode: l.blendMode, visible: l.visible,
     type: l.type, name: l.name,
+    mask: l.mask ? cloneCanvas(l.mask) : null, fringe: l.fringe, maskOn: l.maskOn,
     text: l.text ? { ...l.text } : null,
     contentBounds: l.contentBounds ? { ...l.contentBounds } : null
   };
@@ -33,6 +34,7 @@ function restoreLayerState(l, s) {
   l.type = s.type; l.name = s.name;
   l.text = s.text ? { ...s.text } : null;
   l.contentBounds = s.contentBounds ? { ...s.contentBounds } : null;
+  l.mask = s.mask ? cloneCanvas(s.mask) : null; l.fringe = s.fringe; l.maskOn = s.maskOn; l.maskEdit = false; l._mrev++;
   bumpLayer(l);
 }
 
@@ -61,6 +63,7 @@ function duplicateActiveLayer() {
   copy.opacity = l.opacity;
   copy.blendMode = l.blendMode;
   copy.filters = JSON.parse(JSON.stringify(l.filters));
+  if (l.mask) { copy.mask = cloneCanvas(l.mask); copy.fringe = l.fringe; copy.maskOn = l.maskOn; }
   copy.text = l.text ? { ...l.text } : null;
   copy.contentBounds = l.contentBounds ? { ...l.contentBounds } : null;
   const idx = layerIndex(l.id) + 1;
@@ -129,6 +132,7 @@ function mergeDown() {
   below.type = "image";
   below.text = null;
   below.contentBounds = null;
+  below.mask = below.fringe = null; below.maskOn = true; below.maskEdit = false; below._mrev++;
   bumpLayer(below);
   p.layers.splice(i, 1);
   App.activeLayerId = below.id;
@@ -260,6 +264,12 @@ function refreshLayersPanel() {
 
     item.appendChild(eye);
     item.appendChild(thumb);
+    if (layer.mask) {
+      const mt = document.createElement("button"); mt.className = "layer-mask" + (layer.maskEdit ? " edit" : "") + (layer.maskOn ? "" : " off"); mt.title = "Mask: click to paint it";
+      const mc = document.createElement("canvas"); mc.width = 38; mc.height = 30; const mx = mc.getContext("2d"); mx.fillStyle = "#000"; mx.fillRect(0, 0, 38, 30); mx.drawImage(layer.mask, (38 - tw) / 2, (30 - th) / 2, tw, th); mt.appendChild(mc);
+      mt.addEventListener("click", ev => { ev.stopPropagation(); App.activeLayerId = layer.id; layer.maskEdit = !layer.maskEdit; if (layer.maskEdit && App.tool !== "eraser") setTool("brush"); refreshAll(); });
+      item.appendChild(mt);
+    }
     item.appendChild(name);
     if (layer.type === "text") {
       const badge = document.createElement("span");
@@ -362,7 +372,7 @@ function initLayersPanel() {
 
 /* ============ adjustments panel ============ */
 
-const ADJ_SLIDERS = ["brightness", "contrast", "saturation", "hue", "blur", "sharpen", "vignette"];
+const ADJ_SLIDERS = ["brightness", "contrast", "shadows", "highlights", "temperature", "saturation", "hue", "blur", "sharpen", "vignette", "grain"];
 const ADJ_CHECKS = ["grayscale", "sepia", "invert"];
 let _adjOld = null;
 
@@ -454,6 +464,9 @@ const LOOKS = {
             curves: { r: [[0, 0], [70, 50], [190, 215], [255, 255]], g: [[0, 10], [128, 140], [255, 250]], b: [[0, 45], [255, 200]] } },
   fade:   { contrast: -12, saturation: -25,
             curves: { rgb: [[0, 36], [128, 132], [255, 236]] } },
+  golden: { temperature: 45, shadows: 25, highlights: -15, contrast: 8, grain: 12 },
+  frost:  { temperature: -45, highlights: 20, saturation: -15, contrast: 10 },
+  film:   { shadows: 20, highlights: -30, saturation: -8, grain: 45, curves: { rgb: [[0, 14], [128, 130], [255, 244]] } },
   vivid:  { saturation: 40, contrast: 14, sharpen: 30 },
   noir:   { grayscale: true, contrast: 45, brightness: -8, vignette: 55, sharpen: 25 },
   retro:  { sepia: true, contrast: 10, vignette: 40,
@@ -680,7 +693,8 @@ function initCurves() {
 let _textOld = null;
 
 function refreshPropsPanel() {
-  const groups = ["move", "crop", "brush", "eraser", "shape", "text", "eyedropper"];
+  refreshRetouch();
+  const groups = ["cutout", "heal", "light", "move", "crop", "brush", "eraser", "shape", "text", "eyedropper"];
   for (const g of groups) {
     const el = document.getElementById("props-" + g);
     if (el) el.hidden = g !== App.tool;
@@ -874,6 +888,7 @@ function initPanels() {
   initLayersPanel();
   initAdjustPanel();
   initPropsPanel();
+  initRetouch();
   refreshLayersPanel();
   refreshAdjustPanel();
   refreshPropsPanel();

@@ -6,7 +6,9 @@
 function defaultFilters() {
   return {
     brightness: 0, contrast: 0, saturation: 0, hue: 0,
-    blur: 0, sharpen: 0, vignette: 0,
+    temperature: 0, shadows: 0, highlights: 0,
+    blur: 0, sharpen: 0, vignette: 0, grain: 0,
+    light: null, // lamps: { room, relief, shadow, lamps:[{x,y,z,c,p}] } (needs WebGL2)
     grayscale: false, sepia: false, invert: false,
     curves: null // { rgb:[[x,y],...], r:[...], g:[...], b:[...] }
   };
@@ -27,7 +29,7 @@ function curvesActive(c) {
 function filtersActive(f) {
   return !!(f && (
     f.brightness || f.contrast || f.saturation || f.hue || f.blur ||
-    f.sharpen || f.vignette ||
+    f.sharpen || f.vignette || f.temperature || f.shadows || f.highlights || f.grain || (f.light && f.light.lamps.length) ||
     f.grayscale || f.sepia || f.invert || curvesActive(f.curves)
   ));
 }
@@ -132,9 +134,16 @@ function applyPixelFilters(d, f) {
   const cf = f.contrast ? (259 * (c255 + 255)) / (255 * (259 - c255)) : 1;
   const lut = curvesActive(f.curves) ? buildCurvesLUTs(f.curves) : null;
   const gs = f.grayscale, sep = f.sepia, inv = f.invert;
+  const te = (f.temperature || 0) / 100, sh = (f.shadows || 0) / 100, hl = (f.highlights || 0) / 100;
 
   for (let i = 0; i < d.length; i += 4) {
     let r = d[i], g = d[i + 1], b = d[i + 2];
+    if (te) { r *= 1 + .22 * te; g *= 1 + .03 * te; b *= 1 - .26 * te; }
+    if (sh || hl) {
+      const l = (.2126 * r + .7152 * g + .0722 * b) / 255, st = (a, z) => { const t = Math.min(1, Math.max(0, (l - a) / (z - a))); return t * t * (3 - 2 * t); };
+      const k = Math.min(1.4, Math.max(0, l + (1 - st(0, .55)) * sh * .38 * (l + .12) * 1.6 + st(.45, 1) * hl * .38 * l)) / Math.max(l, .004);
+      r *= k; g *= k; b *= k;
+    }
     if (m) {
       const nr = m[0] * r + m[1] * g + m[2] * b;
       const ng = m[3] * r + m[4] * g + m[5] * b;
@@ -267,6 +276,7 @@ function applyFiltersToCanvas(src, f, scale = 1) {
   if (f.blur > 0) boxBlur(img, out.width, out.height, Math.max(1, f.blur * scale));
   if (f.sharpen > 0) sharpenImage(img, out.width, out.height, f.sharpen);
   if (f.vignette > 0) vignetteImage(img, out.width, out.height, f.vignette);
+  if (f.grain > 0) { const d = img.data, k = f.grain * .56; for (let i = 0; i < d.length; i += 4) { const g = (Math.random() + Math.random() - 1) * k; d[i] += g; d[i + 1] += g; d[i + 2] += g; } }
   ctx.putImageData(img, 0, 0);
   return out;
 }

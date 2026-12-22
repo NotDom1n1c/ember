@@ -38,6 +38,7 @@ function init() {
   initPanels();
   initIO();
   initImageOps();
+  initBench();
 
   // ---- left toolbar ----
   document.querySelectorAll(".tool-btn").forEach(b =>
@@ -175,6 +176,10 @@ function onKeyDown(e) {
     case "c": case "C": if (App.project) setTool("crop"); break;
     case "b": case "B": setTool("brush"); break;
     case "e": case "E": setTool("eraser"); break;
+    case "k": case "K": setTool("cutout"); break;
+    case "h": case "H": setTool("heal"); break;
+    case "l": case "L": setTool("light"); break;
+    case "m": case "M": addMask(); break;
     case "u": case "U": setTool("shape"); break;
     case "t": case "T": setTool("text"); break;
     case "i": case "I": setTool("eyedropper"); break;
@@ -183,14 +188,14 @@ function onKeyDown(e) {
     case "0": fitView(); break;
     case "1": setZoom(1); break;
     case "[": case "]": {
-      const opt = App.tool === "eraser" ? App.options.eraser : App.options.brush;
+      const opt = { eraser: App.options.eraser, cutout: Cut, heal: Heal }[App.tool] || App.options.brush;
       const step = Math.max(1, Math.round(opt.size * 0.15));
       opt.size = clamp(opt.size + (e.key === "]" ? step : -step), 1, 250);
       refreshPropsPanel();
       requestRender(false);
       break;
     }
-    case "Delete": case "Backspace": deleteActiveLayer(); break;
+    case "Delete": case "Backspace": if (App.tool === "light" && lightOf(activeLayer())) removeLamp(); else deleteActiveLayer(); break;
     case "Enter": if (App.tool === "crop" && App.crop) applyCrop(); break;
   }
 }

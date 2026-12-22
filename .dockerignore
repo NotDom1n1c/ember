@@ -4,3 +4,4 @@ deploy
 Dockerfile
 .dockerignore
 README.md
+DESIGN.md

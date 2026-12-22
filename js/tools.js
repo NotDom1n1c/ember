@@ -14,7 +14,7 @@ const Tools = {
 const HANDLE_R = 8;      // hit radius, screen px
 const CURSORS = {
   move: "default", crop: "crosshair", brush: "none", eraser: "none",
-  shape: "crosshair", text: "text", eyedropper: "crosshair"
+  shape: "crosshair", text: "text", eyedropper: "crosshair", cutout: "none", heal: "none", light: "crosshair"
 };
 
 function mid(a, b) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
@@ -84,6 +84,9 @@ function onPointerDown(e) {
     case "crop": cropDown(e, sx, sy); break;
     case "brush":
     case "eraser": strokeDown(e, sx, sy); break;
+    case "cutout": cutDown(e, sx, sy); break;
+    case "heal": healDown(e, sx, sy); break;
+    case "light": lampDown(e, sx, sy); break;
     case "shape": shapeDown(e, sx, sy); break;
     case "text": textDown(e, sx, sy); break;
     case "eyedropper": eyedropDown(e, sx, sy); break;
@@ -109,7 +112,7 @@ function onPointerMove(e) {
     else if (hit === "body") cvs.style.cursor = "move";
     else cvs.style.cursor = "default";
   }
-  if (App.tool === "brush" || App.tool === "eraser") requestRender(false);
+  if (["brush", "eraser", "cutout", "heal"].includes(App.tool)) requestRender(false);
 }
 
 function onPointerUp(e) {
@@ -455,16 +458,17 @@ function strokeDown(e, sx, sy) {
   const erase = App.tool === "eraser";
   const opt = erase ? App.options.eraser : App.options.brush;
   const inv = layerMatrix(layer).inverse();
+  const onMask = !!(layer.mask && layer.maskOn && layer.maskEdit);
 
   const sc = makeCanvas(layer.canvas.width, layer.canvas.height);
   const sctx = sc.getContext("2d");
   sctx.setTransform(inv.a, inv.b, inv.c, inv.d, inv.e, inv.f);
   sctx.lineCap = "round";
   sctx.lineJoin = "round";
-  sctx.strokeStyle = sctx.fillStyle = erase ? "#000" : App.color;
+  sctx.strokeStyle = sctx.fillStyle = erase ? "#000" : onMask ? "#fff" : App.color;
   sctx.lineWidth = opt.size;
 
-  App.stroke = { layerId: layer.id, canvas: sc, alpha: opt.opacity / 100, erase };
+  App.stroke = { layerId: layer.id, canvas: sc, alpha: opt.opacity / 100, erase, onMask };
   const start = screenToProject(sx, sy);
   const pts = [start];
   sctx.beginPath();
@@ -492,11 +496,11 @@ function strokeDown(e, sx, sy) {
       sctx.stroke();
       requestRender();
     },
-    up() { finishStroke(layer, sc, pts, opt, erase, inv); }
+    up() { finishStroke(layer, sc, pts, opt, erase, inv, onMask); }
   };
 }
 
-function finishStroke(layer, sc, pts, opt, erase, inv) {
+function finishStroke(layer, sc, pts, opt, erase, inv, onMask) {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const p of pts) {
     const lp = new DOMPoint(p.x, p.y).matrixTransform(inv);
@@ -509,21 +513,22 @@ function finishStroke(layer, sc, pts, opt, erase, inv) {
   const pad = (opt.size / 2 + 3) * scaleMax + 2;
   const rect = { x: minX - pad, y: minY - pad, w: maxX - minX + pad * 2, h: maxY - minY + pad * 2 };
 
-  const before = capturePatch(layer.canvas, rect);
-  const ctx = layer.canvas.getContext("2d");
+  const to = onMask ? layer.mask : layer.canvas, bump = () => { layer._mrev++; if (!onMask) bumpLayer(layer); };
+  const before = capturePatch(to, rect);
+  const ctx = to.getContext("2d");
   ctx.save();
   ctx.globalAlpha = opt.opacity / 100;
   ctx.globalCompositeOperation = erase ? "destination-out" : "source-over";
   ctx.drawImage(sc, 0, 0);
   ctx.restore();
   App.stroke = null;
-  bumpLayer(layer);
+  bump();
 
-  const after = capturePatch(layer.canvas, rect);
+  const after = capturePatch(to, rect);
   if (before && after) {
-    commit(erase ? "Eraser stroke" : "Brush stroke",
-      () => { applyPatch(layer.canvas, before); bumpLayer(layer); },
-      () => { applyPatch(layer.canvas, after); bumpLayer(layer); });
+    commit(onMask ? "Mask stroke" : erase ? "Eraser stroke" : "Brush stroke",
+      () => { applyPatch(to, before); bump(); },
+      () => { applyPatch(to, after); bump(); });
   }
   requestRender();
   if (typeof refreshLayersPanel === "function") refreshLayersPanel();
@@ -793,8 +798,15 @@ function drawToolOverlay(ctx) {
     ctx.restore();
   }
 
-  if ((App.tool === "brush" || App.tool === "eraser") && Tools.pointerInside && !App.stroke) {
-    const opt = App.tool === "eraser" ? App.options.eraser : App.options.brush;
+  const ink = App.tool === "cutout" ? (activeLayer() && activeLayer()._ink && { l: activeLayer(), canvas: activeLayer()._ink }) : Tools.ink;
+  if (ink && App.project.layers.includes(ink.l)) {
+    const m = layerMatrix(ink.l); ctx.save(); ctx.translate(App.view.x, App.view.y); ctx.scale(App.view.zoom, App.view.zoom); ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f); ctx.globalAlpha = .5; ctx.drawImage(ink.canvas, 0, 0); ctx.restore();
+  }
+  if (App.tool === "light") drawLamps(ctx);
+
+  const round = { brush: App.options.brush, eraser: App.options.eraser, cutout: Cut, heal: Heal }[App.tool];
+  if (round && Tools.pointerInside && !App.stroke) {
+    const opt = round;
     const r = Math.max(1.5, (opt.size / 2) * App.view.zoom);
     ctx.beginPath();
     ctx.arc(Tools.last.sx, Tools.last.sy, r, 0, Math.PI * 2);

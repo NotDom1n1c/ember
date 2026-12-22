@@ -424,3 +424,21 @@ p.rise, div.rise { display: block; transform: translateY(24px); }
   .film-track { animation: none; }
 }
 .frame p .k { font-family: var(--font-mono); font-size: 12px; padding: 0 5px; border: 1px solid var(--border-strong); border-radius: 3px; color: var(--text-0); }
+
+/* ---- new exposures: lamps, cutout, heal ---- */
+.fi-lamp { background: #15100c; }
+.fi-lamp .orb { position: absolute; inset: 0; margin: auto; width: 86px; height: 86px; border-radius: 50%; background: radial-gradient(circle at 24% 26%, #ffd9a8, #c9672c 34%, #35180c 68%, #0d0705); box-shadow: 26px 24px 26px rgba(0, 0, 0, .7); animation: orbLight 7s ease-in-out infinite alternate; }
+.fi-lamp .bulb { position: absolute; left: 22%; top: 22%; width: 14px; height: 14px; border-radius: 50%; background: #ffd9a8; border: 2px solid #fff; box-shadow: 0 0 34px 16px rgba(255, 180, 107, .35); animation: bulbMove 7s ease-in-out infinite alternate; }
+@keyframes orbLight { to { background: radial-gradient(circle at 76% 26%, #ffd9a8, #c9672c 34%, #35180c 68%, #0d0705); box-shadow: -26px 24px 26px rgba(0, 0, 0, .7); transform: scaleX(1); } }
+@keyframes bulbMove { to { left: 74%; } }
+.fi-cut { background: repeating-conic-gradient(#262626 0 25%, #1a1a1a 0 50%) 0 0 / 18px 18px; }
+.fi-cut svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fi-cut .petals { fill: #e5793a; stroke: #fff; stroke-width: 1.6; stroke-dasharray: 5 4; animation: ants 1.2s linear infinite; }
+.fi-cut circle { fill: #ffd98a; }
+@keyframes ants { to { stroke-dashoffset: -9; } }
+.fi-heal { background: #a9bfc9; background: linear-gradient(#7fa6bb 0 58%, #54707a 58%); }
+.fi-heal .spot { position: absolute; left: 50%; top: 16%; width: 13px; height: 56%; margin-left: -6px; border-radius: 7px 7px 0 0; background: #efe9dc; animation: gone 5s ease-in-out infinite; }
+.fi-heal .plaster { position: absolute; left: 50%; top: 10%; width: 30px; height: 30px; margin-left: -15px; border-radius: 50%; border: 2px solid #ff5c1a; background: rgba(255, 92, 26, .4); animation: rub 5s ease-in-out infinite; }
+@keyframes gone { 0%, 42% { opacity: 1; } 52%, 92% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes rub { 0%, 12% { top: 6%; opacity: 1; } 40% { top: 58%; opacity: 1; } 52%, 100% { top: 58%; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .fi-lamp *, .fi-cut *, .fi-heal * { animation: none !important; } }

@@ -56,7 +56,8 @@ function createLayer(name, w, h, type = "image") {
     filters: defaultFilters(),
     text: null,            // {content,font,size,color,bold,italic,align,anchorX,anchorY}
     contentBounds: null,   // layer-local bbox for the transform box; null = whole canvas
-    _rev: 0, _cache: null, _cacheKey: ""
+    mask: null, fringe: null, maskOn: true, maskEdit: false, // mask alpha = what stays visible
+    _rev: 0, _mrev: 0, _cache: null, _cacheKey: ""
   };
 }
 
@@ -84,7 +85,7 @@ function createProject(w, h, bg) {
 function getLayer(id) { return App.project ? App.project.layers.find(l => l.id === id) || null : null; }
 function activeLayer() { return getLayer(App.activeLayerId); }
 function layerIndex(id) { return App.project.layers.findIndex(l => l.id === id); }
-function bumpLayer(layer) { layer._rev++; layer._cache = null; }
+function bumpLayer(layer) { layer._rev++; layer._cache = layer._fx = layer._src = null; }
 
 function layerMatrix(layer) {
   const t = layer.transform;
@@ -106,16 +107,42 @@ function transformPoint(m, x, y) {
 
 /* filtered-layer cache (non-destructive filters applied on render) */
 const DRAFT_MAX = 1200;
+const DRAFT_GPU = 2400;
+/* the layer's own pixels, with the repaired edge colours of a cutout on top */
+function layerSource(layer) {
+  if (!layer.mask || !layer.maskOn || !layer.fringe) return layer.canvas;
+  if (layer._src && layer._srcKey === layer._rev) return layer._src;
+  const c = cloneCanvas(layer.canvas); c.getContext("2d").drawImage(layer.fringe, 0, 0);
+  layer._src = c; layer._srcKey = layer._rev;
+  return c;
+}
+function getFilteredLayer(layer) {
+  const src = layerSource(layer), f = layer.filters;
+  if (!filtersActive(f)) return src;
+  const big = Math.max(src.width, src.height), max = Gpu.can(big, big) ? DRAFT_GPU : DRAFT_MAX;
+  const scale = App.draft && big > max ? max / big : 1;
+  const depth = f.light && f.light.lamps.length && Gpu.init() ? depthFor(layer) : null;
+  const key = JSON.stringify(f) + "|" + layer._rev + "|" + layer._mrev + "|" + scale + "|" + (depth ? depth.key : "");
+  if (layer._fx && layer._fxKey === key) return layer._fx;
+  let out = null;
+  try { out = Gpu.render(src, layer._rev, f, scale, depth); } catch (e) { console.error(e); Gpu.gl = null; Gpu.off = true; }
+  layer._fx = out || applyFiltersToCanvas(src, f, scale);
+  layer._fxKey = key;
+  return layer._fx;
+}
+function withMask(img, layer, mask) {
+  const c = makeCanvas(img.width, img.height), x = c.getContext("2d");
+  x.drawImage(img, 0, 0); x.globalCompositeOperation = "destination-in"; x.drawImage(mask, 0, 0, c.width, c.height);
+  return c;
+}
 function getRenderedLayer(layer) {
-  if (App.compare || !filtersActive(layer.filters)) return layer.canvas;
-  const big = Math.max(layer.canvas.width, layer.canvas.height);
-  const scale = App.draft && big > DRAFT_MAX ? DRAFT_MAX / big : 1;
-  const key = JSON.stringify(layer.filters) + "|" + layer._rev + "|" + scale;
-  if (layer._cache && layer._cacheKey === key) return layer._cache;
-  const out = applyFiltersToCanvas(layer.canvas, layer.filters, scale);
-  layer._cache = out;
-  layer._cacheKey = key;
-  return out;
+  if (App.compare) return layer.canvas;
+  const img = getFilteredLayer(layer);
+  if (!layer.mask || !layer.maskOn) return img;
+  if (layer._cache && layer._cacheKey === img && layer._cacheM === layer._mrev) return layer._cache;
+  layer._cache = withMask(img, layer, layer.mask);
+  layer._cacheKey = img; layer._cacheM = layer._mrev;
+  return layer._cache;
 }
 
 /* ============ compositing ============ */
@@ -133,12 +160,15 @@ function compositeProject(scale = 1, opts = {}) {
     if (!layer.visible) continue;
     let src = getRenderedLayer(layer);
     if (App.stroke && App.stroke.layerId === layer.id) {
-      const tmp = makeCanvas(layer.canvas.width, layer.canvas.height);
+      const onMask = App.stroke.onMask, masked = layer.mask && layer.maskOn;
+      let tmp = makeCanvas(layer.canvas.width, layer.canvas.height);
       const tctx = tmp.getContext("2d");
-      tctx.drawImage(src, 0, 0, tmp.width, tmp.height);
+      tctx.drawImage(onMask ? layer.mask : getFilteredLayer(layer), 0, 0, tmp.width, tmp.height);
       tctx.globalAlpha = App.stroke.alpha;
       tctx.globalCompositeOperation = App.stroke.erase ? "destination-out" : "source-over";
       tctx.drawImage(App.stroke.canvas, 0, 0);
+      if (onMask) tmp = withMask(getFilteredLayer(layer), layer, tmp);
+      else if (masked) tmp = withMask(tmp, layer, layer.mask);
       src = tmp;
     }
     ctx.save();
@@ -199,8 +229,8 @@ function renderViewport() {
   if (!_checkerPattern) {
     const t = makeCanvas(16, 16);
     const tc = t.getContext("2d");
-    tc.fillStyle = "#2e3138"; tc.fillRect(0, 0, 16, 16);
-    tc.fillStyle = "#22242a"; tc.fillRect(0, 0, 8, 8); tc.fillRect(8, 8, 8, 8);
+    tc.fillStyle = "#2b2b2b"; tc.fillRect(0, 0, 16, 16);
+    tc.fillStyle = "#1e1e1e"; tc.fillRect(0, 0, 8, 8); tc.fillRect(8, 8, 8, 8);
     _checkerPattern = ctx.createPattern(t, "repeat");
   }
   ctx.fillStyle = _checkerPattern;

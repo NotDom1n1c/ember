@@ -4,19 +4,19 @@
 
 :root {
   /* surfaces (warm charcoal ramp) */
-  --bg-0: #0c0d0f;
-  --bg-1: #131417;
-  --bg-2: #1a1c20;
-  --bg-3: #22242a;
-  --bg-4: #2b2e35;
+  --bg-0: #000;
+  --bg-1: #000;
+  --bg-2: #161616;
+  --bg-3: #232323;
+  --bg-4: #303030;
 
-  --border: #2b2e34;
-  --border-strong: #3a3e46;
+  --border: #2c2c2c;
+  --border-strong: #474747;
 
   /* type */
   --text-0: #efece6;
   --text-1: #b9b6ae;
-  --text-2: #7d7b74;
+  --text-2: #a09d95;
 
   /* accent — ember orange */
   --accent: #ff5c1a;

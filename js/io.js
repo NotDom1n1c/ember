@@ -171,7 +171,8 @@ function scheduleEstimate() {
   document.getElementById("export-size").textContent = "estimating…";
   ExportState.timer = setTimeout(buildExportBlob, 250);
 }
-function buildExportBlob(cb) {
+async function buildExportBlob(cb) {
+  await retouchReady();
   const fmt = document.getElementById("export-format").value;
   const q = (+document.getElementById("export-quality").value) / 100;
   // full-resolution composite — the preview cap never affects export
@@ -209,6 +210,7 @@ async function copyToClipboard() {
     return;
   }
   try {
+    await retouchReady();
     // the clipboard only takes PNG reliably, whatever export format is selected
     const blob = await new Promise(res => compositeProject(1).toBlob(res, "image/png"));
     await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
@@ -238,6 +240,7 @@ function serializeProject() {
       filters: JSON.parse(JSON.stringify(l.filters)),
       text: l.text ? { ...l.text } : null,
       contentBounds: l.contentBounds ? { ...l.contentBounds } : null,
+      mask: l.mask ? l.mask.toDataURL("image/png") : null, fringe: l.mask && l.fringe ? l.fringe.toDataURL("image/png") : null, maskOn: l.maskOn,
       canvasW: l.canvas.width, canvasH: l.canvas.height,
       data: l.type === "text" ? null : l.canvas.toDataURL("image/png")
     }))
@@ -274,6 +277,11 @@ async function loadProjectData(data) {
       catch (e) { /* font loading API unavailable */ }
       renderTextLayer(layer);
     }
+    for (const k of ["mask", "fringe"]) if (ld[k]) {
+      const img = new Image(); img.src = ld[k]; await img.decode();
+      layer[k] = makeCanvas(layer.canvas.width, layer.canvas.height); layer[k].getContext("2d").drawImage(img, 0, 0);
+    }
+    layer.maskOn = ld.maskOn !== false;
     layers.push(layer);
   }
   App.project = { width: data.width, height: data.height, layers };
